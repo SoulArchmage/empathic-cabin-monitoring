@@ -18,6 +18,9 @@ backend/data/*.db
 backend/data/*.db-journal
 backend/data/*.db-wal
 
+# ---- 本地运行时产物（scripts/start_bridge.bat 产出的情绪快照）----
+runtime/
+
 # ---- Node / 前端 ----
 node_modules/
 frontend/dist/
