@@ -19,6 +19,7 @@ let currentUrl: string | null = null
 let pending: SpeakItem | null = null
 let unlocked = false
 let unlocking = false
+let currentKey = ''
 
 function element(): HTMLAudioElement {
   if (audioEl) return audioEl
@@ -123,6 +124,11 @@ export function unlockAudio(): void {
 /** 用户点击后重播最近一条被自动播放策略拦截的语音 */
 export function retryPending(): void {
   if (!pending || muted.value) return
+  // 系统语音已经在播时不要再补播一次，否则会出现一句话读两遍
+  if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+    pending = null
+    return
+  }
   const item = pending
   pending = null
   playSpeak(item)
@@ -130,6 +136,7 @@ export function retryPending(): void {
 
 export function stopSpeaking(): void {
   audioPlaying.value = false
+  currentKey = ''
   if (audioEl) {
     audioEl.pause()
     audioEl.removeAttribute('src')
@@ -141,9 +148,16 @@ export function stopSpeaking(): void {
 
 export function playSpeak(item: SpeakItem | null): void {
   if (!item || muted.value) return
+  const key = `${item.intervention_id ?? ''}|${item.text}`
+  const synthActive =
+    'speechSynthesis' in window &&
+    (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+  // 同一条播报正在播放时，忽略重复触发的消息（例如 WS 重发或重试）
+  if (key === currentKey && (audioPlaying.value || synthActive)) return
   // 先记下待播内容：即使这次被拦截，用户点击后也能自动补播
   pending = item
   stopSpeaking()
+  currentKey = key
 
   if (item.audio_b64) {
     const url = base64ToBlobUrl(item.audio_b64, item.mime || 'audio/mpeg')
@@ -207,10 +221,18 @@ function speakLocally(text: string): void {
 function pickChineseVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices()
   if (!voices.length) return null
-  const chinese = voices.filter((v) => v.lang?.toLowerCase().startsWith('zh'))
+  const chinese = voices.filter((v) => (v.lang || '').toLowerCase().startsWith('zh'))
+  const isCantonese = (v: SpeechSynthesisVoice) => {
+    const s = `${v.lang || ''} ${v.name || ''}`.toLowerCase()
+    return /zh[-_]?(hk|mo|yue)/.test(s) || /cantonese|粤语|粵語|香港/.test(s)
+  }
+  // 优先普通话（排除粤语/港澳/粤拼音色），没有普通话时才退回任意中文音色
+  const mandarin = chinese.filter((v) => !isCantonese(v))
+  const pool = mandarin.length ? mandarin : chinese
   return (
-    chinese.find((v) => /natural|xiaoxiao|yunxi|xiaoyi|yunyang/i.test(v.name)) ??
-    chinese[0] ??
+    pool.find((v) => /natural|xiaoxiao|yunxi|xiaoyi|yunyang/i.test(v.name)) ??
+    pool.find((v) => /^zh[-_]?(cn|hans|sg)/i.test(v.lang || '')) ??
+    pool[0] ??
     null
   )
 }

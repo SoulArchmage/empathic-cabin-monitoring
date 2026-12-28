@@ -15,7 +15,8 @@ from functools import partial
 
 from ..config import Settings, settings as default_settings
 from ..providers.llm.base import LlmProvider
-from ..schemas import Intervention, TriggerEvent
+from ..schemas import Intervention, StateFrame, TriggerEvent
+from .fusion import assess_user_text, decide_dialogue
 from .prompt import build_messages, build_reply_messages, prompt_digest
 from .validator import ValidatedSpeech, fallback_for, safety_exit, validate
 
@@ -42,30 +43,91 @@ class Empathizer:
         if event.kind == "recovered":
             result = fallback_for(event)
             result.degraded = False
-            return self._build(event, result, "rule", started, "")
+            return self._build(event, result, "rule", started, "", fusion_mode="recovered")
         if event.severity == "severe":
-            return self._build(event, safety_exit(), "rule", started, "")
+            return self._build(event, safety_exit(), "rule", started, "", fusion_mode="label_severe")
 
         messages = build_messages(event)
         builder = partial(build_messages, event)
         result = await self._invoke(messages, event, builder)
         return self._build(
-            event, result, self.provider.name, started, prompt_digest(messages)
+            event, result, self.provider.name, started, prompt_digest(messages),
+            fusion_mode="proactive",
         )
 
     # ---- 语音对话回复 ---------------------------------------------------- #
-    async def generate_reply(self, event: TriggerEvent, user_text: str) -> Intervention:
+    async def generate_reply(
+        self,
+        event: TriggerEvent,
+        user_text: str,
+        *,
+        frame: StateFrame | None = None,
+    ) -> Intervention:
         started = time.perf_counter()
-        # 高危状态同样直接走安全出口，不调用模型（机制与 generate 一致）
-        if event.severity == "severe":
-            return self._build(event, safety_exit(), "rule", started, "")
-        messages = build_reply_messages(event, user_text)
-        builder = partial(build_reply_messages, event, user_text)
-        result = await self._invoke(messages, event, builder)
-        intervention = self._build(
-            event, result, self.provider.name, started, prompt_digest(messages)
+        assessment = assess_user_text(user_text)
+        label, confidence = self._dialogue_label(frame, event)
+        decision = decide_dialogue(
+            label=label,
+            confidence=confidence,
+            text=assessment,
+            event=event,
+            cfg=self.cfg,
         )
-        return intervention
+        decided_event = event.model_copy(
+            update={
+                "kind": decision.kind,
+                "severity": decision.severity,
+                "reason": f"语音交互：用户说「{user_text}」；{decision.reason}",
+            }
+        )
+        # 危机 / 标签高危：不调用模型，直接返回固定安全出口话术
+        if decision.fixed_script:
+            return self._build(
+                decided_event,
+                safety_exit(),
+                "rule",
+                started,
+                "",
+                fusion_mode=decision.mode,
+            )
+        messages = build_reply_messages(
+            decided_event,
+            user_text,
+            fusion_mode=decision.mode,
+            text_level=assessment.level,
+            label_confidence=confidence,
+            label=label,
+        )
+        builder = partial(
+            build_reply_messages,
+            decided_event,
+            user_text,
+            fusion_mode=decision.mode,
+            text_level=assessment.level,
+            label_confidence=confidence,
+            label=label,
+        )
+        result = await self._invoke(messages, decided_event, builder)
+        return self._build(
+            decided_event,
+            result,
+            self.provider.name,
+            started,
+            prompt_digest(messages),
+            fusion_mode=decision.mode,
+        )
+
+    @staticmethod
+    def _dialogue_label(
+        frame: StateFrame | None, event: TriggerEvent
+    ) -> tuple[str, float]:
+        """取当前窗口的情绪标签与置信度；没有最新帧时退回事件统计。"""
+        if frame is not None:
+            return frame.emotion.label, frame.emotion.confidence
+        stats = event.stats
+        if event.kind == "negative_emotion":
+            return "Negative", stats.negative_confidence or stats.avg_confidence
+        return "Neutral", stats.avg_confidence
 
     # ---- 内部 ------------------------------------------------------------ #
     async def _invoke(
@@ -118,6 +180,7 @@ class Empathizer:
         provider: str,
         started: float,
         digest: str,
+        fusion_mode: str = "",
     ) -> Intervention:
         return Intervention(
             ts=event.ts,
@@ -132,5 +195,6 @@ class Empathizer:
             degraded=result.degraded,
             provider=provider,
             latency_ms=int((time.perf_counter() - started) * 1000),
+            fusion_mode=fusion_mode,
             stats=event.stats,
         )

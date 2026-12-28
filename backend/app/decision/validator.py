@@ -56,6 +56,15 @@ FALLBACK_LIBRARY: dict[tuple[str, Severity], tuple[str, Strategy]] = {
         SAFE_REFERRAL_SPEECH,
         "共情复述",
     ),
+    # 标签与语音同时为负向：综合判断得到 mild，兜底用普通共情，绝不误推危机热线
+    ("combined", "mild"): (
+        "我感觉到你现在有些沉，也听得出你话里的难受。我们先一起放慢呼吸，慢慢来，我陪着你。",
+        "共情复述",
+    ),
+    ("combined", "severe"): (
+        SAFE_REFERRAL_SPEECH,
+        "共情复述",
+    ),
     ("recovered", "normal"): (
         "刚才那种紧绷感慢慢退下去了，你做得很好。把这份平稳多留一会儿。",
         "环境调节",

@@ -145,7 +145,9 @@ class PipelineService:
             Envelope.of("pending", kind=event.kind, severity=event.severity,
                         reason=event.reason, ts=event.ts)
         )
-        intervention = await self.empathizer.generate_reply(event, user_text)
+        intervention = await self.empathizer.generate_reply(
+            event, user_text, frame=self.latest_frame
+        )
         await self._finalize(event, intervention)
         return intervention
 

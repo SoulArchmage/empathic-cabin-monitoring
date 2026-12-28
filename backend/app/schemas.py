@@ -135,6 +135,7 @@ class Intervention(BaseModel):
     provider: str = "mock"
     latency_ms: int = 0
     audio_available: bool = False
+    fusion_mode: str = ""       # 标签-语音融合模式（speech_dominant/label_dominant/combined/...）
     stats: WindowStats | None = None
 
 
@@ -231,6 +232,7 @@ class InterventionItem(BaseModel):
     provider: str = "mock"
     latency_ms: int = 0
     audio_available: bool = False
+    fusion_mode: str = ""
     stats: WindowStats | None = None
 
 

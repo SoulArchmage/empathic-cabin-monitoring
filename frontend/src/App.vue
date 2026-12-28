@@ -58,6 +58,8 @@ const timer = window.setInterval(() => {
   clock.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
 }, 1000)
 onMounted(() => {
+  // 提前加载语音列表，避免首次播报时 voices 为空、回退到系统默认（可能是粤语）音色
+  if ('speechSynthesis' in window) window.speechSynthesis.getVoices()
   window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true })
   window.addEventListener('keydown', onFirstGesture, { once: true })
 })

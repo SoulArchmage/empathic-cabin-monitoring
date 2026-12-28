@@ -80,9 +80,32 @@ _FEW_SHOT = [
 
 _KIND_DESC = {
     "negative_emotion": "情绪识别在连续多个 2 秒窗口内判为 Negative（负向情绪）",
+    "combined": "情绪标签与用户原话均指向负向（综合判断）",
     "high_load": "脑电监测显示认知负荷连续处于高/极高等级（任务过载、需要降速）",
     "recovered": "情绪已从负向回落至常态区间",
     "stable": "当前情绪平稳，没有持续负向",
+}
+
+_FUSION_DESC: dict[str, str] = {
+    "speech_dominant": "语音主导（标签置信度低于下限）",
+    "label_dominant": "标签主导（标签置信度高于上限）",
+    "combined": "综合判断（标签置信度位于阈值区间）",
+    "text_extreme": "语音极端覆盖（用户原话高度消极）",
+    "high_load": "高负荷降速",
+    "text_crisis": "语音危机兜底",
+    "label_severe": "标签高危",
+    "proactive": "主动干预（仅依据状态标签）",
+    "recovered": "状态恢复收尾",
+}
+
+_FUSION_GUIDANCE: dict[str, str] = {
+    "speech_dominant": "请以用户原话为主要依据；系统情绪标签置信度低，不要仅凭标签下结论。",
+    "label_dominant": "请以系统情绪标签为主，但仍要承接用户原话；若两者冲突，用温和确认而不是生硬否定。",
+    "combined": "请同时参考系统标签和用户原话；若两者都指向消极，要明确承接情绪并给出轻量建议。",
+    "text_extreme": "用户原话表现出强烈消极情绪，即使标签平稳也必须认真回应：先承接痛苦，再给一个立刻可做的稳定动作。",
+    "high_load": "优先给减负、暂停、呼吸引导，不追问原因、不评价能力。",
+    "proactive": "请依据系统状态给出主动共情话术。",
+    "recovered": "请给出简短、稳定的收尾确认。",
 }
 
 
@@ -138,9 +161,16 @@ def build_messages(event: TriggerEvent, hint: str | None = None) -> list[dict[st
 
 
 def build_reply_messages(
-    event: TriggerEvent, user_text: str, hint: str | None = None
+    event: TriggerEvent,
+    user_text: str,
+    hint: str | None = None,
+    *,
+    fusion_mode: str = "",
+    text_level: str = "",
+    label_confidence: float | None = None,
+    label: str = "",
 ) -> list[dict[str, str]]:
-    """构造语音对话回复的提示词：把用户原话 + 实时情绪状态一起交给模型。"""
+    """构造语音对话回复的提示词：把用户原话 + 实时情绪状态 + 融合策略一起交给模型。"""
     lines = [
         state_digest(event),
         f"用户刚刚说：「{user_text}」",
@@ -150,6 +180,16 @@ def build_reply_messages(
             "再给一个轻量、立刻可做的建议，不要追问过多问题。"
         ),
     ]
+    if fusion_mode:
+        lines.append(f"融合决策：{_FUSION_DESC.get(fusion_mode, fusion_mode)}")
+        if label_confidence is not None:
+            lines.append(
+                f"标签：{label or 'Unknown'}（置信度 {label_confidence:.2f}）；"
+                f"语音：{text_level or 'neutral'}"
+            )
+        guidance = _FUSION_GUIDANCE.get(fusion_mode)
+        if guidance:
+            lines.append(guidance)
     if event.stats is not None and event.stats.load_level:
         lines.append(
             f"脑电负荷：{event.stats.load_level}（置信度 {event.stats.load_confidence:.2f}）"

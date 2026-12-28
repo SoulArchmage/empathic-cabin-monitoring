@@ -70,6 +70,7 @@ export interface Intervention {
   provider: string
   latency_ms: number
   audio_available: boolean
+  fusion_mode?: string
   stats: WindowStats | null
 }
 

@@ -20,7 +20,7 @@ _STATE_CSV_HEADER = (
 )
 _INTERVENTION_CSV_HEADER = (
     "id,session_id,ts,kind,severity,reason,speech,strategy,risk,degraded,"
-    "provider,latency_ms,audio_available"
+    "provider,latency_ms,audio_available,fusion_mode"
 )
 _EXPORT_BATCH = 500  # 流式导出的单批行数
 
@@ -69,6 +69,7 @@ class Repository:
                 provider=item.provider,
                 latency_ms=item.latency_ms,
                 audio_available=int(item.audio_available),
+                fusion_mode=item.fusion_mode,
                 stats_json=item.stats.model_dump_json() if item.stats else "",
             )
             session.add(record)
@@ -214,6 +215,7 @@ class Repository:
                     r.id, r.session_id, r.ts, r.kind, r.severity,
                     _csv_cell(r.reason), _csv_cell(r.speech), r.strategy, r.risk,
                     r.degraded, r.provider, r.latency_ms, r.audio_available,
+                    r.fusion_mode,
                 ]
                 yield ",".join(str(c) for c in cells) + "\n"
 
@@ -270,5 +272,6 @@ class Repository:
             "provider": r.provider,
             "latency_ms": r.latency_ms,
             "audio_available": bool(r.audio_available),
+            "fusion_mode": r.fusion_mode,
             "stats": json.loads(r.stats_json) if r.stats_json else None,
         }

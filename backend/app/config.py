@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     trigger_recovery_frames: int = 2 # 判定恢复常态所需连续帧数
     trigger_escalate_after_s: float = 6.0  # 异常持续超过该时长才升级为 severe
 
+    # ---- 标签-语音融合：置信度分档 ----
+    # 对话回复同时看标签置信度与用户原话：<low 语音主导；low~high 综合；>high 标签主导
+    fusion_confidence_low: float = 0.3
+    fusion_confidence_high: float = 0.6
+
     # ---- 脑电负荷触发的干预规则（第二路数据源）----
     # 与情绪规则独立：情绪走 negative_emotion，负荷走 high_load，各自冷却互不阻塞。
     # 只在高/极高等级、置信度达标且连续出现时干预，避免单帧抖动误触发。

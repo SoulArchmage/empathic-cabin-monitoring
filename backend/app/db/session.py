@@ -90,6 +90,16 @@ def _prepare_schema(conn) -> None:
                 " / ".join(sorted(legacy)) or "无",
                 " / ".join(added) or "无",
             )
+    if "interventions" in inspector.get_table_names():
+        columns = {column["name"] for column in inspector.get_columns("interventions")}
+        if "fusion_mode" not in columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE interventions ADD COLUMN fusion_mode VARCHAR(32) "
+                    "NOT NULL DEFAULT ''"
+                )
+            )
+            logger.info("已迁移干预表：新增 fusion_mode 列")
     Base.metadata.create_all(conn)
 
 

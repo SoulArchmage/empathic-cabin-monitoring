@@ -56,6 +56,7 @@ class InterventionRecord(Base):
     provider: Mapped[str] = mapped_column(String(32), default="mock")
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
     audio_available: Mapped[int] = mapped_column(Integer, default=0)
+    fusion_mode: Mapped[str] = mapped_column(String(32), default="")
     stats_json: Mapped[str] = mapped_column(Text, default="")
 
     __table_args__ = (Index("ix_intervention_session_ts", "session_id", "ts"),)
