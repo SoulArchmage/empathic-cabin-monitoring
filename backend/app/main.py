@@ -81,7 +81,7 @@ async def _tts_selfcheck(tts) -> None:
     if tts.mode != "real":
         return
     try:
-        result = await tts.synth("语音自检")
+        result = await tts.synth("你好，我在这儿陪着你。")
     except Exception as exc:  # noqa: BLE001 - 自检失败不应影响启动
         logger.warning("TTS 启动自检失败：%s", exc)
         record("tts", False, f"启动自检失败：{exc}")
